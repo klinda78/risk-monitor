@@ -1,0 +1,32 @@
+# Tasks
+- [x] **Project Setup (Cloudflare Ready)**
+    - [x] **[ACTION REQUIRED]** Run `pnpm create next-app` (Waiting for User to confirm pnpm usage)
+    - [x] Configure `next-on-pages` or Edge Runtime support
+    - [x] Configure Tailwind CSS
+    - [x] Install dependencies: `recharts`, `yahoo-finance2`, `lucide-react`
+    - [x] **[Constraint]** Check `google-trends-api` edge compatibility or find alternative
+- [x] **Core Analysis Engine (Backend)**
+    - [x] **Implement KV Cache Wrapper**
+        - [x] Service to read/write from Cloudflare KV (mock for local dev)
+    - [x] Implement `DataFetcher` with Cache Strategy
+    - [x] Implement `AttentionIndex` Calculator
+    - [x] Develop `PeakDetection` module
+    - [x] **Implement Risk Logic:**
+        - [x] Percentile Calculator (Historical & 30-day Rolling)
+        - [x] Negative Narrative Hook Detector
+        - [x] Risk State Machine
+    - [x] Create `/api/analyze` endpoint (Edge Runtime)
+- [x] **Frontend Implementation**
+    - [x] **Components**
+        - [x] `AssetSelector`
+        - [x] `TrendsChart` (Stats Overlay + Risk Banding)
+        - [x] `NarrativeScanner` (Side Panel)
+        - [x] `HistoricalRegimeChart` (Context Tab)
+    - [x] **Interaction**
+        - [x] Implement **Double-Click** Event Handler for Detail Fetching
+        - [x] Implement Heads-Up Display (Triggered by Double Click)
+        - [x] Implement **Historical Context Selection** (Click two points to define baseline)
+- [ ] **Verification & Tuning**
+    - [ ] Verify Edge Runtime compatibility
+    - [x] Validate Risk State transitions
+    - [x] Polish UI (High-contrast Trading Style)
