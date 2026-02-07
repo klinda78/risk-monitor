@@ -24,10 +24,10 @@ interface HistoricalContextProps {
 }
 
 const REGIMES = [
-  { name: "NOISE", color: "#374151", opacity: 0.1, y1: 0, y2: 70 },
-  { name: "WARM UP", color: "#ca8a04", opacity: 0.15, y1: 70, y2: 85 },
-  { name: "PRE-CRITICAL", color: "#ea580c", opacity: 0.2, y1: 85, y2: 90 },
-  { name: "EXTREME", color: "#dc2626", opacity: 0.25, y1: 90, y2: 100 },
+  { name: "Noise", color: "#374151", opacity: 0.1, y1: 0, y2: 70 },
+  { name: "Warming Up", color: "#ca8a04", opacity: 0.15, y1: 70, y2: 85 },
+  { name: "Pre-Critical", color: "#ea580c", opacity: 0.2, y1: 85, y2: 90 },
+  { name: "Extreme Crowding", color: "#dc2626", opacity: 0.25, y1: 90, y2: 100 },
 ];
 
 export default function HistoricalContext({ data, currentRange, onRangeSelect }: HistoricalContextProps) {
@@ -108,6 +108,17 @@ export default function HistoricalContext({ data, currentRange, onRangeSelect }:
       }
   };
 
+  // Chart 1: Historical Reference Data (Strictly 2020-2024)
+  const chart1Data = useMemo(() => {
+    const start = new Date("2020-01-01").getTime();
+    const end = new Date("2024-12-31").getTime();
+    
+    return data.filter(d => {
+        const t = new Date(d.date).getTime();
+        return t >= start && t <= end;
+    });
+  }, [data]);
+
   const filteredData = useMemo(() => {
      if (!currentRange.start || !currentRange.end) return data;
      
@@ -123,24 +134,23 @@ export default function HistoricalContext({ data, currentRange, onRangeSelect }:
   return (
     <div className="w-full h-full flex flex-col gap-4">
       
-      {/* 1. Price Context Chart (Selection) */}
+      {/* 1. Price Context Chart (Selection) - Reference Period 2020-2024 */}
       <div className="bg-gray-900/40 p-4 rounded h-1/2 flex flex-col cursor-crosshair border border-gray-800 backdrop-blur-sm shadow-xl">
           <div className="flex justify-between items-center mb-2">
               <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
                  <span className="w-4 h-4 bg-gray-800 rounded-full flex items-center justify-center text-[10px] text-white">1</span>
-                 Select Historical Reference Period
+                 Historical Reference Period (2020-2024)
               </h3>
               <div className="text-[10px] text-gray-500 font-mono">
                   {clickStep === 1 ? <span className="text-yellow-500 animate-pulse">Click End Point...</span> : 
-                   selection.start && selection.end ? <span className="text-blue-400">Selected: {selection.start} - {selection.end}</span> : 
-                   "Click two points on the chart to define baseline"}
+                   selection.start && selection.end ? <span className="text-blue-400">Baseline Set: {selection.start} - {selection.end}</span> : 
+                   "Click two points to define Attention Regime baseline"}
               </div>
           </div>
           
           <ResponsiveContainer width="100%" height="100%">
-            {/* Added explicit cursor style and active dot to ensure events register */}
             <ComposedChart 
-                data={data} 
+                data={chart1Data} 
                 onMouseMove={handleMouseMove}
                 onClick={handleChartClick}
                 style={{ cursor: "crosshair" }}
@@ -188,7 +198,7 @@ export default function HistoricalContext({ data, currentRange, onRangeSelect }:
           <div className="flex justify-between items-center mb-2">
               <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
                  <span className="w-4 h-4 bg-gray-800 rounded-full flex items-center justify-center text-[10px] text-white">2</span>
-                 Baseline Regimes ({currentRange.start.slice(0,4)} - {currentRange.end.slice(0,4)})
+                 Attention Regime: {currentRange.start} to {currentRange.end}
               </h3>
           </div>
 
@@ -236,14 +246,25 @@ export default function HistoricalContext({ data, currentRange, onRangeSelect }:
                 />
               ))}
     
-              {/* Attention Line */}
+              {/* Attention Index (Percentile) */}
               <Line 
                 type="monotone" 
                 dataKey="percentile" 
                 stroke="#8b5cf6" 
-                strokeWidth={2} 
+                strokeWidth={3} 
                 dot={false}
-                name="Attention Index"
+                name="Attention Regime (P0-100)"
+              />
+    
+              {/* Raw Keyword Trend (Normalized to 0-100) */}
+              <Line 
+                type="monotone" 
+                dataKey="attention" 
+                stroke="#6366f1" 
+                strokeWidth={1} 
+                strokeDasharray="5 5"
+                dot={false}
+                name="Raw Trend Data"
               />
     
               {/* Peak Annotations */}

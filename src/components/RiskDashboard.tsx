@@ -158,7 +158,7 @@ export default function RiskDashboard() {
                     data ? (
                         <HistoricalContext 
                             data={data.points} 
-                            currentRange={baselineRange || { start: "2020-01-01", end: "2024-01-01" }}
+                            currentRange={baselineRange || { start: "2020-01-01", end: "2024-12-31" }}
                             onRangeSelect={handleRangeSelect}
                         />
                     ) : (

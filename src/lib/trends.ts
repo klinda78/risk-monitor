@@ -1,41 +1,85 @@
+import { format } from 'date-fns';
 
-import googleTrends from 'google-trends-api';
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-export async function fetchGoogleTrends(keywords: string[], startDate: Date, endDate: Date): Promise<Array<{ date: string; value: number }>> {
+export async function fetchGoogleTrends(keywords: string[], startDate: Date, endDate: Date, geo: string = ""): Promise<Array<{ date: string; value: number }>> {
   try {
-    console.log(`[GoogleTrends] Fetching "${keywords}" from ${startDate} to ${endDate}`);
+    // Add a small randomized jitter to avoid 429s in quick successions
+    await sleep(Math.floor(Math.random() * 1000) + 500);
+
+    const time = `${format(startDate, 'yyyy-MM-dd')} ${format(endDate, 'yyyy-MM-dd')}`;
+    const hl = "en-US";
+    const tz = "0";
+
+    console.log(`[GoogleTrends] Fetching keywords: [${keywords.join(', ')}] (geo: ${geo || 'GLOBAL'}) from ${time}`);
+
+    const headers: Record<string, string> = {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
+      "Accept": "application/json, text/plain, */*",
+      "Accept-Language": "en-US,en;q=0.9",
+      "Referer": "https://trends.google.com/trends/explore",
+    };
+
+    // Step 1: Explore to get tokens
+    const exploreUrl = "https://trends.google.com/trends/api/explore";
+    const exploreReq = {
+      comparisonItem: keywords.map(kw => ({ keyword: kw, geo, time })),
+      category: 0,
+      property: ""
+    };
     
-    // google-trends-api logic
-    const results = await googleTrends.interestOverTime({
-      keyword: keywords,
-      startTime: startDate,
-      endTime: endDate,
-      granularTimeResolution: true,
+    const exploreParams = new URLSearchParams({
+      hl,
+      tz,
+      req: JSON.stringify(exploreReq)
     });
 
-    if (!results) {
-        throw new Error("Empty response from Google Trends API");
+    const exploreRes = await fetch(`${exploreUrl}?${exploreParams.toString()}`, { headers });
+    if (!exploreRes.ok) {
+        throw new Error(`Explore API failed with status: ${exploreRes.status}`);
     }
 
-    // Defensive JSON parsing
-    let parsedResults;
-    try {
-        parsedResults = JSON.parse(results);
-    } catch (e) {
-        console.error("[GoogleTrends] Response is not JSON. Likely HTML error page from Google.");
-        console.error("[GoogleTrends] First 200 chars:", results.substring(0, 200));
-        throw new Error("Google Trends returned HTML (likely blocked/rate-limited).");
-    }
+    let exploreText = await exploreRes.text();
+    exploreText = exploreText.replace(")]}'\n", "");
+    const exploreData = JSON.parse(exploreText);
     
-    if (!parsedResults.default || !parsedResults.default.timelineData) {
-        console.warn("[GoogleTrends] Unexpected response structure:", parsedResults);
+    const widget = exploreData.widgets.find((w: any) => w.id === "TIMESERIES");
+    if (!widget) {
+      throw new Error("Could not find TIMESERIES widget in explore response");
+    }
+
+    // Step 2: Fetch actual data using token
+    const multilineUrl = "https://trends.google.com/trends/api/widgetdata/multiline";
+    const multilineReq = widget.request;
+    const token = widget.token;
+    
+    const multilineParams = new URLSearchParams({
+      hl,
+      tz,
+      req: JSON.stringify(multilineReq),
+      token
+    });
+
+    const multilineRes = await fetch(`${multilineUrl}?${multilineParams.toString()}`, { headers });
+    if (!multilineRes.ok) {
+        throw new Error(`Multiline API failed with status: ${multilineRes.status}`);
+    }
+
+    let multilineText = await multilineRes.text();
+    multilineText = multilineText.replace(")]}'\n", "");
+    const multilineData = JSON.parse(multilineText);
+
+    if (!multilineData.default || !multilineData.default.timelineData) {
+        console.warn("[GoogleTrends] Unexpected response structure:", multilineData);
         return [];
     }
 
-    const timeline: any[] = parsedResults.default.timelineData;
+    const timeline: any[] = multilineData.default.timelineData;
     
     return timeline.map((item) => {
-      const values = item.value.map((v: number) => v);
+      // If multiple keywords, we take the max value as a proxy for "peak focus"
+      // or we could average. For "crowding", max is often useful for detecting spikes.
+      const values = item.value;
       const maxValue = Math.max(...values);
       
       return {
@@ -46,8 +90,6 @@ export async function fetchGoogleTrends(keywords: string[], startDate: Date, end
 
   } catch (error) {
     console.error("[GoogleTrends] Fetch Error:", error);
-    // Return empty array to allow partial success (e.g. if only Finance data is available)
-    // Or throw if strict
-    throw error; // Let API handler decide
+    throw error;
   }
 }
