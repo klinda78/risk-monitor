@@ -69,24 +69,8 @@ export async function POST(req: NextRequest) {
     }
     
     // If both failed, we can't do anything
-    // UPDATE: Instead of failing, we return MOCK DATA if one part exists or just mock everything for UX testing
     if (!trendsData.length && !financeData.length) {
-             console.warn("[API] All fetches failed. Generating Pure Synthetic Data for 2020-2024 UX Demo.");
-             // Generate fake finance data for fallback (5 years to cover 2020-2024)
-             const totalDays = 365 * 5;
-             financeData = Array.from({ length: totalDays }, (_, i) => {
-                 const date = new Date(startDate);
-                 date.setDate(date.getDate() + i);
-                 const dateStr = date.toISOString().split('T')[0];
-                 
-                 // If we've passed today, stop
-                 if (date > new Date()) return null;
-
-                 return {
-                     date: dateStr,
-                     close: 1800 + Math.sin(i / 30) * 200 + (i * 0.5) // Fake price curve
-                 };
-             }).filter(Boolean);
+        throw new Error("Failed to fetch both Trends and Finance data from real sources.");
     }
     
     // Run Risk Analysis

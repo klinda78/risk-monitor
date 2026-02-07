@@ -1,5 +1,6 @@
+import YahooFinance from 'yahoo-finance2';
 
-import yahooFinance from 'yahoo-finance2';
+const yahooFinance = new YahooFinance();
 
 export async function fetchFinanceData(symbol: string, startDate: Date, endDate: Date) {
   try {

@@ -14,13 +14,14 @@ import {
   ReferenceArea,
   Scatter
 } from "recharts";
-import { format } from "date-fns";
+import { differenceInDays, format } from "date-fns";
 import { AnalysisPoint } from "@/types";
 
 interface HistoricalContextProps {
   data: AnalysisPoint[];
   currentRange: { start: string, end: string };
   onRangeSelect: (start: string, end: string) => void;
+  selectedKeyword?: string;
 }
 
 const REGIMES = [
@@ -30,7 +31,7 @@ const REGIMES = [
   { name: "Extreme Crowding", color: "#dc2626", opacity: 0.25, y1: 90, y2: 100 },
 ];
 
-export default function HistoricalContext({ data, currentRange, onRangeSelect }: HistoricalContextProps) {
+export default function HistoricalContext({ data, currentRange, onRangeSelect, selectedKeyword }: HistoricalContextProps) {
   const [clickStep, setClickStep] = useState<0 | 1>(0);
   const [selection, setSelection] = useState<{ start: string | null, end: string | null }>({ start: null, end: null });
 
@@ -132,88 +133,100 @@ export default function HistoricalContext({ data, currentRange, onRangeSelect }:
   }, [data, currentRange]);
 
   return (
-    <div className="w-full h-full flex flex-col gap-4">
+    <div className="w-full h-full flex flex-col gap-4 overflow-y-auto pr-2">
       
       {/* 1. Price Context Chart (Selection) - Reference Period 2020-2024 */}
-      <div className="bg-gray-900/40 p-4 rounded h-1/2 flex flex-col cursor-crosshair border border-gray-800 backdrop-blur-sm shadow-xl">
-          <div className="flex justify-between items-center mb-2">
-              <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
-                 <span className="w-4 h-4 bg-gray-800 rounded-full flex items-center justify-center text-[10px] text-white">1</span>
-                 Historical Reference Period (2020-2024)
-              </h3>
-              <div className="text-[10px] text-gray-500 font-mono">
-                  {clickStep === 1 ? <span className="text-yellow-500 animate-pulse">Click End Point...</span> : 
-                   selection.start && selection.end ? <span className="text-blue-400">Baseline Set: {selection.start} - {selection.end}</span> : 
-                   "Click two points to define Attention Regime baseline"}
-              </div>
-          </div>
-          
+      <div className="bg-gray-900/60 border border-gray-800 rounded p-4 mb-4 relative overflow-hidden flex flex-col h-[350px]">
+          <h3 className="text-xs font-bold text-gray-400 uppercase mb-4 flex justify-between items-center">
+             <span>Historical Reference Period (2020-2024)</span>
+             <span className="text-[10px] text-gray-500 italic">Click two points to set Baseline</span>
+          </h3>
+          <div className="flex-1 w-full min-h-0">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart 
                 data={chart1Data} 
                 onMouseMove={handleMouseMove}
                 onClick={handleChartClick}
                 style={{ cursor: "crosshair" }}
+                margin={{ top: 10, right: 10, bottom: 0, left: 0 }}
             >
-               <CartesianGrid strokeDasharray="3 3" stroke="#374151" vertical={false} />
-               <XAxis dataKey="date" tickFormatter={(str) => format(new Date(str), "yy")} stroke="#9ca3af" />
-               <YAxis yAxisId="left" stroke="#fbbf24" tickFormatter={(v) => `${v}`} width={40} />
-               
-               <Tooltip 
-                 trigger="hover"
-                 cursor={{ stroke: '#3b82f6', strokeWidth: 1 }}
-                 contentStyle={{ backgroundColor: "#111827", borderColor: "#374151" }} 
-                 labelFormatter={(l) => format(new Date(l), "MMM dd, yyyy")} 
-               />
-               
-               <Line 
-                    yAxisId="left" 
-                    type="monotone" 
-                    dataKey="price" 
-                    stroke="#fbbf24" 
-                    strokeWidth={2} 
-                    dot={{ r: 0, strokeWidth: 4 }} // Invisible large touch target
-                    activeDot={{ r: 6, cursor: 'pointer' }} // Visible active dot
-                    name="Asset Price (Click to Select)" 
-                    isAnimationActive={false} // Disable animation to prevent hit testing lag
+              <CartesianGrid strokeDasharray="3 3" stroke="#374151" vertical={false} />
+              <XAxis 
+                dataKey="date" 
+                tickFormatter={(str) => format(new Date(str), "yy")} 
+                stroke="#6b7280"
+                minTickGap={60}
+              />
+              <YAxis 
+                hide 
+                domain={['auto', 'auto']}
+              />
+              <Tooltip 
+                contentStyle={{ backgroundColor: '#111827', border: '1px solid #374151', fontSize: '12px' }}
+                labelClassName="text-gray-400 text-xs"
+                labelFormatter={(l) => format(new Date(l), "MMM dd, yyyy")} 
+              />
+              
+              {/* Highlight the user's current BASELINE selection in the reference chart */}
+              {selection.start && selection.end && (
+                <ReferenceArea 
+                    x1={selection.start} 
+                    x2={selection.end} 
+                    fill="#3b82f6" 
+                    fillOpacity={0.1} 
+                    stroke="#3b82f6"
+                    strokeDasharray="3 3"
                 />
-               
-               {/* Selection Highlight */}
-               {(selection.start || clickStep === 1) && (
-                   <ReferenceArea 
-                      yAxisId="left"
-                      x1={selection.start || undefined} 
-                      x2={selection.end || (clickStep === 1 ? undefined : selection.start!) } 
-                      strokeOpacity={0.3} 
-                      fill="#3b82f6" 
-                      fillOpacity={0.1} 
-                    />
-               )}
+              )}
+              
+              <Line 
+                type="monotone" 
+                dataKey="price" 
+                stroke="#d4af37" 
+                strokeWidth={2} 
+                dot={false}
+                name="Asset Price" 
+                isAnimationActive={false}
+              />
             </ComposedChart>
           </ResponsiveContainer>
+          </div>
       </div>
 
       {/* 2. Resulting Regime Analysis */}
-      <div className="bg-gray-900/40 p-4 rounded h-1/2 flex flex-col border border-gray-800 backdrop-blur-sm shadow-xl">
-          <div className="flex justify-between items-center mb-2">
-              <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest flex items-center gap-2">
-                 <span className="w-4 h-4 bg-gray-800 rounded-full flex items-center justify-center text-[10px] text-white">2</span>
-                 Attention Regime: {currentRange.start} to {currentRange.end}
-              </h3>
-          </div>
+      <div className="bg-gray-900/60 border border-gray-800 rounded p-4 flex flex-col h-[450px]">
+          <h3 className="text-xs font-bold text-gray-400 uppercase mb-4 flex justify-between items-center gap-4">
+             <span className="shrink-0">Attention Regime: <span className="text-white">{currentRange.start}</span> to <span className="text-white">{currentRange.end}</span></span>
+             {selectedKeyword && (
+                 <span className="flex items-center gap-2 text-blue-400 font-mono text-[10px] bg-blue-900/20 px-2 py-1 rounded border border-blue-500/30 truncate">
+                     <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse shrink-0"></span>
+                     MAPPED KEYWORD: {selectedKeyword}
+                 </span>
+             )}
+          </h3>
+          <div className="flex-1 w-full min-h-0">
 
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart
               data={filteredData}
-              margin={{ top: 20, right: 30, bottom: 20, left: 20 }}
+              margin={{ top: 20, right: 30, bottom: 20, left: 10 }}
             >
               <CartesianGrid strokeDasharray="3 3" stroke="#374151" vertical={false} />
               
               <XAxis 
                 dataKey="date" 
-                tickFormatter={(str) => format(new Date(str), "yy")} 
+                tickFormatter={(str) => {
+                    const d = new Date(str);
+                    const start = new Date(currentRange.start);
+                    const end = new Date(currentRange.end);
+                    const diff = differenceInDays(end, start);
+                    
+                    if (diff < 90) return format(d, "MMM dd");
+                    if (diff < 730) return format(d, "MMM yy");
+                    return format(d, "yyyy");
+                }} 
                 stroke="#9ca3af"
-                minTickGap={50}
+                minTickGap={30}
               />
               
               <YAxis 
@@ -224,7 +237,7 @@ export default function HistoricalContext({ data, currentRange, onRangeSelect }:
               />
     
               <Tooltip 
-                contentStyle={{ backgroundColor: "#111827", borderColor: "#374151", color: "#f3f4f6" }}
+                contentStyle={{ backgroundColor: "#111827", borderColor: "#374151", color: "#f3f4f6", fontSize: '12px' }}
                 labelFormatter={(label) => format(new Date(label), "MMM dd, yyyy")}
               />
     
@@ -278,6 +291,7 @@ export default function HistoricalContext({ data, currentRange, onRangeSelect }:
     
             </ComposedChart>
           </ResponsiveContainer>
+          </div>
       </div>
     </div>
   );

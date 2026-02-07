@@ -53,16 +53,32 @@ export default function RiskDashboard() {
   const [selectedPoint, setSelectedPoint] = useState<AnalysisPoint | null>(null);
   const [activeTab, setActiveTab] = useState<'MONITOR' | 'CONTEXT'>('MONITOR');
   const [baselineRange, setBaselineRange] = useState<{start: string, end: string} | null>(null);
+  const [activeKeyword, setActiveKeyword] = useState<string>("");
 
   // Memoize config so it's stable and shared
   const currentConfig = useMemo(() => getAssetConfig(selectedAsset), [selectedAsset]);
 
-  const fetchData = async (asset: string, customBaseline?: {start: string, end: string} | null) => {
+  useEffect(() => {
+    if (!selectedAsset) return;
+    
+    // If we just changed asset, reset keyword to first one
+    const config = getAssetConfig(selectedAsset);
+    if (!activeKeyword || !config.mainAttentionKeywords.includes(activeKeyword) && !config.negativeNarrativeHooks[0].keywords.includes(activeKeyword)) {
+        setActiveKeyword(config.mainAttentionKeywords[0]);
+        return; // Next effect run will handle the fetch
+    }
+
+    fetchData(selectedAsset, baselineRange, activeKeyword);
+  }, [selectedAsset, activeKeyword]);
+
+  const fetchData = async (asset: string, customBaseline: {start: string, end: string} | null, focusKeyword?: string) => {
     setLoading(true);
     try {
-        const { mainAttentionKeywords, negativeNarrativeHooks } = getAssetConfig(asset);
-        // Currently API supports single hook config, so we take the first one
-        const primaryHook = negativeNarrativeHooks[0];
+        const config = getAssetConfig(asset);
+        const primaryHook = config.negativeNarrativeHooks[0];
+
+        // Use focusKeyword if provided, otherwise fall back to all main keywords
+        const keywordsToFetch = focusKeyword ? [focusKeyword] : config.mainAttentionKeywords;
 
         const endDate = new Date();
         const endStr = endDate.toISOString().split('T')[0];
@@ -72,8 +88,8 @@ export default function RiskDashboard() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 asset,
-                range: { start: "2020-01-01", end: endStr }, // Always fetch deep history for Context
-                keywords: mainAttentionKeywords,
+                range: { start: "2020-01-01", end: endStr },
+                keywords: keywordsToFetch,
                 hookConfig: {
                     id: primaryHook.id,
                     keywords: primaryHook.keywords,
@@ -94,14 +110,9 @@ export default function RiskDashboard() {
     }
   };
 
-  useEffect(() => {
-    setBaselineRange(null);
-    fetchData(selectedAsset, null);
-  }, [selectedAsset]);
-
   const handleRangeSelect = (start: string, end: string) => {
       setBaselineRange({ start, end });
-      fetchData(selectedAsset, { start, end });
+      fetchData(selectedAsset, { start, end }, activeKeyword);
   };
 
   return (
@@ -160,6 +171,7 @@ export default function RiskDashboard() {
                             data={data.points} 
                             currentRange={baselineRange || { start: "2020-01-01", end: "2024-12-31" }}
                             onRangeSelect={handleRangeSelect}
+                            selectedKeyword={activeKeyword}
                         />
                     ) : (
                         <div className="flex items-center justify-center h-full text-gray-600">NO CONTEXT DATA</div>
@@ -188,6 +200,8 @@ export default function RiskDashboard() {
                 point={selectedPoint} 
                 mainKeywords={currentConfig.mainAttentionKeywords}
                 hookConfigs={currentConfig.negativeNarrativeHooks}
+                activeKeyword={activeKeyword}
+                onKeywordSelect={setActiveKeyword}
             />
             
             {/* System Status Footer */}

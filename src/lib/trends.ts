@@ -15,8 +15,26 @@ export async function fetchGoogleTrends(keywords: string[], startDate: Date, end
 
     const headers: Record<string, string> = {
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
-      "Accept": "application/json, text/plain, */*",
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
       "Accept-Language": "en-US,en;q=0.9",
+      "Referer": "https://trends.google.com/trends/",
+    };
+
+    // Step 0: Get a session cookie by visiting the main page
+    try {
+        const initRes = await fetch("https://trends.google.com/trends/?geo=US", { headers });
+        const cookies = initRes.headers.get("set-cookie");
+        if (cookies) {
+            headers["Cookie"] = cookies.split(';')[0];
+            console.log("[GoogleTrends] Session cookie obtained.");
+        }
+    } catch (e) {
+        console.warn("[GoogleTrends] Initial cookie fetch failed, proceeding without session.");
+    }
+
+    const apiHeaders: Record<string, string> = {
+      ...headers,
+      "Accept": "application/json, text/plain, */*",
       "Referer": "https://trends.google.com/trends/explore",
     };
 
@@ -34,7 +52,7 @@ export async function fetchGoogleTrends(keywords: string[], startDate: Date, end
       req: JSON.stringify(exploreReq)
     });
 
-    const exploreRes = await fetch(`${exploreUrl}?${exploreParams.toString()}`, { headers });
+    const exploreRes = await fetch(`${exploreUrl}?${exploreParams.toString()}`, { headers: apiHeaders });
     if (!exploreRes.ok) {
         throw new Error(`Explore API failed with status: ${exploreRes.status}`);
     }
@@ -60,7 +78,7 @@ export async function fetchGoogleTrends(keywords: string[], startDate: Date, end
       token
     });
 
-    const multilineRes = await fetch(`${multilineUrl}?${multilineParams.toString()}`, { headers });
+    const multilineRes = await fetch(`${multilineUrl}?${multilineParams.toString()}`, { headers: apiHeaders });
     if (!multilineRes.ok) {
         throw new Error(`Multiline API failed with status: ${multilineRes.status}`);
     }

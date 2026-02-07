@@ -6,9 +6,17 @@ interface NarrativeScannerProps {
   point: AnalysisPoint | null;
   mainKeywords: string[];
   hookConfigs: NarrativeHookConfig[];
+  onKeywordSelect?: (keyword: string) => void;
+  activeKeyword?: string;
 }
 
-export default function NarrativeScanner({ point, mainKeywords, hookConfigs }: NarrativeScannerProps) {
+export default function NarrativeScanner({ 
+    point, 
+    mainKeywords, 
+    hookConfigs, 
+    onKeywordSelect,
+    activeKeyword 
+}: NarrativeScannerProps) {
   // Always show the configuration context (Keywords & Hooks) even if no point is selected
   // This allows the user to see what the system is tracking (Structural vs Narrative)
   
@@ -62,9 +70,17 @@ export default function NarrativeScanner({ point, mainKeywords, hookConfigs }: N
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {mainKeywords && mainKeywords.length > 0 ? mainKeywords.map(kw => (
-                        <span key={kw} className="bg-blue-900/20 text-blue-400 text-[10px] px-2 py-1 rounded border border-blue-900/30">
+                        <button 
+                            key={kw} 
+                            onClick={() => onKeywordSelect?.(kw)}
+                            className={`text-[10px] px-2 py-1 rounded border transition-colors ${
+                                activeKeyword === kw 
+                                ? 'bg-blue-600 text-white border-blue-500 shadow-[0_0_10px_rgba(37,99,235,0.3)]' 
+                                : 'bg-blue-900/20 text-blue-400 border-blue-900/30 hover:bg-blue-800/30'
+                            }`}
+                        >
                             {kw}
-                        </span>
+                        </button>
                     )) : (
                         <span className="text-gray-600 text-[10px] italic">No main keywords requested</span>
                     )}
@@ -113,9 +129,17 @@ export default function NarrativeScanner({ point, mainKeywords, hookConfigs }: N
                         </div>
                         <div className="flex flex-wrap gap-1.5 opacity-80">
                             {config.keywords.map(kw => (
-                                <span key={kw} className="text-[10px] text-gray-500 bg-gray-950 px-1.5 py-0.5 rounded border border-gray-800">
+                                <button 
+                                    key={kw} 
+                                    onClick={() => onKeywordSelect?.(kw)}
+                                    className={`text-[10px] px-1.5 py-0.5 rounded border transition-colors ${
+                                        activeKeyword === kw 
+                                        ? 'bg-red-600 text-white border-red-500' 
+                                        : 'bg-gray-950 text-gray-500 border-gray-800 hover:border-gray-600'
+                                    }`}
+                                >
                                     {kw}
-                                </span>
+                                </button>
                             ))}
                         </div>
                     </div>
