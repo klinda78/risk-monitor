@@ -66,7 +66,7 @@ Focuses on defining the "Attention Regimes" over time.
 ## Verification Plan
 1. **Logic Check**:
     -   **Setup**: 
-        -   **Baseline Period**: set the day range(2014-2024)
+        -   **Baseline Period**: set the day range(2020-2024)
             **target day range**: Set to the last 30 days (context Set).
         -   **target date**:  hover on one day point (target Set, last 30 days range).
     -   **Verify**: The Risk Status for that point is loading using the percentile level derived strictly from the user specified Baseline of history date range.

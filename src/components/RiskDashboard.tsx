@@ -1,13 +1,13 @@
-
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { TrendingUp, Info, History } from "lucide-react";
-import { AnalysisResponse, AnalysisPoint, NarrativeHookConfig } from "@/types";
+import { TrendingUp, Info, History as HistoryIcon } from "lucide-react";
 import AssetSelector from "@/components/AssetSelector";
 import TrendsChart from "@/components/TrendsChart";
 import NarrativeScanner from "@/components/NarrativeScanner";
 import HistoricalContext from "@/components/HistoricalContext";
+import { analyzeRisk } from "@/lib/analysis/riskEngine";
+import { TrendDataPoint, FinanceDataPoint, AnalysisPoint, NarrativeHookConfig, AnalysisResponse } from "@/types";
 
 // Configuration Logic (Aligned with product.md)
 const getAssetConfig = (asset: string) => {
@@ -47,39 +47,21 @@ const getAssetConfig = (asset: string) => {
 };
 
 export default function RiskDashboard() {
-  const [data, setData] = useState<AnalysisResponse | null>(null);
+  const [keywordCache, setKeywordCache] = useState<Record<string, TrendDataPoint[]>>({});
+  const [prices, setPrices] = useState<FinanceDataPoint[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState("GOLD");
   const [selectedPoint, setSelectedPoint] = useState<AnalysisPoint | null>(null);
   const [activeTab, setActiveTab] = useState<'MONITOR' | 'CONTEXT'>('MONITOR');
   const [baselineRange, setBaselineRange] = useState<{start: string, end: string} | null>(null);
   const [activeKeyword, setActiveKeyword] = useState<string>("");
+  const [isDataMock, setIsDataMock] = useState(false);
 
-  // Memoize config so it's stable and shared
   const currentConfig = useMemo(() => getAssetConfig(selectedAsset), [selectedAsset]);
 
-  useEffect(() => {
-    if (!selectedAsset) return;
-    
-    // If we just changed asset, reset keyword to first one
-    const config = getAssetConfig(selectedAsset);
-    if (!activeKeyword || !config.mainAttentionKeywords.includes(activeKeyword) && !config.negativeNarrativeHooks[0].keywords.includes(activeKeyword)) {
-        setActiveKeyword(config.mainAttentionKeywords[0]);
-        return; // Next effect run will handle the fetch
-    }
-
-    fetchData(selectedAsset, baselineRange, activeKeyword);
-  }, [selectedAsset, activeKeyword]);
-
-  const fetchData = async (asset: string, customBaseline: {start: string, end: string} | null, focusKeyword?: string) => {
-    setLoading(true);
+  // Fetch Prices for the selected asset
+  const fetchPrices = async (asset: string) => {
     try {
-        const config = getAssetConfig(asset);
-        const primaryHook = config.negativeNarrativeHooks[0];
-
-        // Use focusKeyword if provided, otherwise fall back to all main keywords
-        const keywordsToFetch = focusKeyword ? [focusKeyword] : config.mainAttentionKeywords;
-
         const endDate = new Date();
         const endStr = endDate.toISOString().split('T')[0];
 
@@ -89,40 +71,115 @@ export default function RiskDashboard() {
             body: JSON.stringify({
                 asset,
                 range: { start: "2020-01-01", end: endStr },
-                keywords: keywordsToFetch,
-                hookConfig: {
-                    id: primaryHook.id,
-                    keywords: primaryHook.keywords,
-                    thresholds: primaryHook.thresholds
-                },
-                baselineRange: customBaseline
+                keywords: [], // Prices only
+                fetchAll: true
             })
         });
         
-        if (!res.ok) throw new Error("Failed to fetch");
+        if (!res.ok) throw new Error("Failed to fetch prices");
+        const json = await res.json();
+        setPrices(json.prices || []);
+        if (json.isMock) setIsDataMock(true);
+    } catch (err) {
+        console.error("[Prices] Fetch error:", err);
+    }
+  };
+
+  // Fetch a single keyword's full history and cache it
+  const fetchKeywordData = async (asset: string, keyword: string) => {
+    if (keywordCache[keyword]) return; // Already cached
+    
+    setLoading(true);
+    try {
+        const endDate = new Date();
+        const endStr = endDate.toISOString().split('T')[0];
+
+        const res = await fetch('/api/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                asset,
+                range: { start: "2020-01-01", end: endStr },
+                keywords: [keyword], // Just this one
+                fetchAll: true
+            })
+        });
+        
+        if (!res.ok) throw new Error(`Failed to fetch keyword: ${keyword}`);
         
         const json = await res.json();
-        setData(json);
+        setKeywordCache((prev: Record<string, TrendDataPoint[]>) => ({
+            ...prev,
+            [keyword]: json.rawTrends || []
+        }));
+        if (json.isMock) setIsDataMock(true);
     } catch (err) {
-        console.error(err);
+        console.error(`[Keyword:${keyword}] Fetch error:`, err);
     } finally {
         setLoading(false);
     }
   };
 
+  // Reset and load initial requirements on asset change
+  useEffect(() => {
+    setKeywordCache({});
+    setPrices([]);
+    setBaselineRange(null);
+    fetchPrices(selectedAsset);
+    
+    const config = getAssetConfig(selectedAsset);
+    const defaultKw = config.mainAttentionKeywords[0];
+    setActiveKeyword(defaultKw);
+    fetchKeywordData(selectedAsset, defaultKw);
+  }, [selectedAsset]);
+
+  // Trigger fetch when user selects a new keyword
+  useEffect(() => {
+    if (activeKeyword && selectedAsset) {
+        fetchKeywordData(selectedAsset, activeKeyword);
+    }
+  }, [activeKeyword, selectedAsset]);
+
+  // LOCAL ANALYSIS: The "Chunking" engine
+  const data = useMemo(() => {
+    // We allow cachedTrends to be undefined or empty - analyzeRisk handles this by showing prices only
+    const cachedTrends = (activeKeyword && keywordCache[activeKeyword]) || [];
+    if (!prices.length) return null;
+
+    console.log(`[RiskDashboard] Local Analysis: ${activeKeyword || 'NONE'} | Range: ${baselineRange?.start || 'FULL'}`);
+
+    return analyzeRisk({
+        mainTrends: cachedTrends,
+        hookTrends: cachedTrends, // Single keyword stream for this implementation
+        prices: prices,
+        config: {
+            focusKeyword: activeKeyword,
+            periodStart: baselineRange?.start || "2020-01-01",
+            periodEnd: baselineRange?.end || new Date().toISOString().split('T')[0],
+            hookConfig: currentConfig.negativeNarrativeHooks[0]
+        }
+    });
+  }, [keywordCache, prices, activeKeyword, baselineRange, currentConfig]);
+
   const handleRangeSelect = (start: string, end: string) => {
       setBaselineRange({ start, end });
-      fetchData(selectedAsset, { start, end }, activeKeyword);
   };
 
   return (
     <div className="min-h-screen bg-gray-950 text-gray-100 p-6 font-mono flex flex-col">
       {/* Header */}
       <header className="flex justify-between items-center mb-6 border-b border-gray-800 pb-4">
-        <h1 className="text-2xl font-bold text-blue-500 flex items-center gap-2 tracking-tight">
-          <TrendingUp className="w-6 h-6" />
-          RISK<span className="text-gray-100">OS</span>_V1
-        </h1>
+        <div className="flex flex-col">
+            <h1 className="text-2xl font-bold text-blue-500 flex items-center gap-2 tracking-tight">
+              <TrendingUp className="w-6 h-6" />
+              RISK<span className="text-gray-100">OS</span>_V1
+            </h1>
+            {isDataMock && (
+                <div className="text-[10px] text-orange-500 font-bold flex items-center gap-1 mt-1">
+                    <Info className="w-3 h-3" /> OFFLINE MOCK MODE (API UNAVAILABLE)
+                </div>
+            )}
+        </div>
         <div className="flex gap-4">
             <AssetSelector currentAsset={selectedAsset} onAssetChange={setSelectedAsset} />
             
@@ -137,7 +194,7 @@ export default function RiskDashboard() {
                     onClick={() => setActiveTab('CONTEXT')}
                     className={`px-4 py-1.5 text-sm rounded transition-colors flex items-center gap-2 ${activeTab === 'CONTEXT' ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-white'}`}
                 >
-                    <History className="w-3 h-3" /> Context
+                    <HistoryIcon className="w-3 h-3" /> Context
                 </button>
             </div>
         </div>

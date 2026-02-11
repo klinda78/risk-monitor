@@ -10,6 +10,7 @@ interface RiskEngineInput {
     hookConfig?: NarrativeHookConfig;
     periodStart: string;
     periodEnd: string;
+    focusKeyword?: string;
   };
 }
 
@@ -64,7 +65,12 @@ export function analyzeRisk(input: RiskEngineInput): { points: AnalysisPoint[], 
   
   // 1. Prepare Global Baseline Dataset (Main Trends)
   // FILTER based on detailed config period if provided, otherwise use all
-  let baselineValues = mainTrends.map(d => d.value);
+  let baselineValues = mainTrends.map(d => {
+      if (config.focusKeyword && d.values && d.values[config.focusKeyword] !== undefined) {
+          return d.values[config.focusKeyword];
+      }
+      return d.value;
+  });
   
   if (config.periodStart && config.periodEnd) {
       const start = new Date(config.periodStart).getTime();
@@ -88,11 +94,15 @@ export function analyzeRisk(input: RiskEngineInput): { points: AnalysisPoint[], 
 
   const alignedPoints: AnalysisPoint[] = [];
   
-  const findTrendValue = (date: string, series: TrendDataPoint[]) => {
+  const findTrendValue = (date: string, series: any[], keyword?: string) => {
     // Check direct match string comparison first for speed (assuming YYYY-MM-DD)
-    // Then fallback to closest date logic
     const directMatch = series.find(s => s.date.startsWith(date));
-    if (directMatch) return directMatch.value;
+    if (directMatch) {
+        if (keyword && directMatch.values && directMatch.values[keyword] !== undefined) {
+            return directMatch.values[keyword];
+        }
+        return directMatch.value;
+    }
 
     const target = new Date(date).getTime();
     let best = series[0];
@@ -105,6 +115,10 @@ export function analyzeRisk(input: RiskEngineInput): { points: AnalysisPoint[], 
             minDiff = diff;
             best = p;
         }
+    }
+    
+    if (keyword && best?.values && best.values[keyword] !== undefined) {
+        return best.values[keyword];
     }
     return best?.value || 0;
   };
@@ -125,7 +139,7 @@ export function analyzeRisk(input: RiskEngineInput): { points: AnalysisPoint[], 
     const price = pricePoint.close;
     
     // Main Attention Level
-    const attentionValue = findTrendValue(date, mainTrends);
+    const attentionValue = findTrendValue(date, mainTrends, config.focusKeyword);
     
     // Global Percentile (Context: Entire Selected Period)
     const globalPercentile = calculatePercentile(attentionValue, allMainValues);
@@ -135,7 +149,7 @@ export function analyzeRisk(input: RiskEngineInput): { points: AnalysisPoint[], 
     let hookDetails = undefined;
     
     if (hookTrends && config.hookConfig) {
-      const hookValue = findTrendValue(date, hookTrends);
+      const hookValue = findTrendValue(date, hookTrends, config.hookConfig.keywords[0]); // Assumes first hook keyword if multiple?
       const hookHistory = getRollingHistory(date, hookTrends, 30);
       
       const rollingP = calculateRollingPercentile(hookValue, hookHistory);

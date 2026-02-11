@@ -29,7 +29,7 @@ export default function NarrativeScanner({
 
   // Find triggered hook details (if point exists)
   const triggeredConfigs = hookDetails?.triggeredHooks
-    .map(id => hookConfigs.find(c => c.id === id))
+    ?.map(id => hookConfigs.find(c => c.id === id))
     .filter((c): c is NarrativeHookConfig => !!c) || [];
 
   return (
@@ -119,7 +119,7 @@ export default function NarrativeScanner({
                 {hookConfigs.map(config => (
                     <div key={config.id} className={`border rounded p-3 transition-colors ${
                         // Highlight if this specific hook is the one triggered
-                        isHookTriggered && hookDetails?.triggeredHooks.includes(config.id)
+                        isHookTriggered && hookDetails?.triggeredHooks?.includes(config.id)
                             ? 'bg-red-900/5 border-red-500/50' 
                             : 'bg-gray-900/30 border-gray-800 opacity-80 hover:opacity-100'
                     }`}>

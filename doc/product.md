@@ -18,7 +18,7 @@ The key concept:
 - 主 AttentionIndex percentile（risk monitor 图）
 1. 主图的 date range 固定为最近30天，时间单位是日。
 
-2. 计算：使用用户输入的历史区间（如 2022–2024）,这一时间段的数据作为 context（历史参考数据） 计算，得到AttentionIndex percentile，用来衡量当前一个月每天的关注度对比历史区间情况处于什么水平。
+2. 计算：使用用户选定的历史区间（如 2022–2024）,这一时间段的数据作为 context（历史参考数据） 计算，得到AttentionIndex percentile，用来衡量当前一个月每天的关注度对比该历史区间情况处于什么水平。
 
 - Negative Narrative Hook percentile（叠加显示在主图）
 

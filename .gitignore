@@ -39,3 +39,22 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# png
+/*.png
+
+# ps
+/*.ps1
+
+# total folder
+.claude/
+
+# 
+test/
+
+# 
+test*
+#
+/*.log
+
+nul

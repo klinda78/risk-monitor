@@ -2,6 +2,7 @@
 export interface TrendDataPoint {
   date: string;
   value: number;
+  values?: Record<string, number>;
 }
 
 export interface FinanceDataPoint {

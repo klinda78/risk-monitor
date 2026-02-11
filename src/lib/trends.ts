@@ -58,7 +58,9 @@ export async function fetchGoogleTrends(keywords: string[], startDate: Date, end
     }
 
     let exploreText = await exploreRes.text();
-    exploreText = exploreText.replace(")]}'\n", "");
+    const exploreStart = exploreText.indexOf('{');
+    if (exploreStart === -1) throw new Error("Could not find start of JSON in explore response");
+    exploreText = exploreText.substring(exploreStart);
     const exploreData = JSON.parse(exploreText);
     
     const widget = exploreData.widgets.find((w: any) => w.id === "TIMESERIES");
@@ -84,7 +86,9 @@ export async function fetchGoogleTrends(keywords: string[], startDate: Date, end
     }
 
     let multilineText = await multilineRes.text();
-    multilineText = multilineText.replace(")]}'\n", "");
+    const multilineStart = multilineText.indexOf('{');
+    if (multilineStart === -1) throw new Error("Could not find start of JSON in multiline response");
+    multilineText = multilineText.substring(multilineStart);
     const multilineData = JSON.parse(multilineText);
 
     if (!multilineData.default || !multilineData.default.timelineData) {
@@ -95,14 +99,15 @@ export async function fetchGoogleTrends(keywords: string[], startDate: Date, end
     const timeline: any[] = multilineData.default.timelineData;
     
     return timeline.map((item) => {
-      // If multiple keywords, we take the max value as a proxy for "peak focus"
-      // or we could average. For "crowding", max is often useful for detecting spikes.
-      const values = item.value;
-      const maxValue = Math.max(...values);
+      const pointValues: Record<string, number> = {};
+      item.value.forEach((v: number, i: number) => {
+        pointValues[keywords[i]] = v;
+      });
       
       return {
         date: item.formattedTime, 
-        value: maxValue
+        value: 0, // Fallback/default placeholder
+        values: pointValues
       };
     });
 
