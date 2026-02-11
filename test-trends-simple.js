@@ -4,7 +4,7 @@ async function testSimple() {
   const req = {
     time: "2024-01-01 2024-12-31",
     geo: "CN-BJ",
-    keyword: "电动车"
+    keyword: "should i sell gold"
   };
   
   const params = new URLSearchParams({

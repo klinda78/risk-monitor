@@ -14,47 +14,22 @@ interface RiskEngineInput {
   };
 }
 
-// Mock Data Generator
-export function generateMockData(prices: FinanceDataPoint[]): AnalysisPoint[] {
-    console.warn("[RiskEngine] Generating Mock Data due to missing API data.");
-    
-    // Simulate cyclic attention based on price trends + noise
-    const mockPoints: AnalysisPoint[] = prices.map((p, i) => {
-        // Create a fake attention signal that vaguely correlates with price but has noise
-        const baseSignal = (p.close % 100) / 100 * 50; // Random-ish base
-        const noise = Math.sin(i / 10) * 20 + 50; // Periodic wave (0-100)
-        const attention = Math.min(100, Math.max(0, baseSignal + noise));
-        
-        let riskState: RiskState = 'NEUTRAL';
-        if (attention > 90) riskState = 'CRITICAL';
-        else if (attention > 85) riskState = 'PROTECT';
-        else if (attention > 70) riskState = 'DEFENSIVE';
-        
-        return {
-            date: p.date,
-            price: p.close,
-            attention,
-            riskState,
-            percentile: attention,
-            isHookTriggered: attention > 95,
-            hookDetails: attention > 95 ? { 
-                triggeredHooks: ['mock_panic'], 
-                rollingPercentile: 98 
-            } : undefined
-        };
-    });
-    
-    return mockPoints;
-}
-
 export function analyzeRisk(input: RiskEngineInput): { points: AnalysisPoint[], stats: any } {
   const { mainTrends, hookTrends, prices, config } = input;
   
-  // FAIL-SAFE: If no trend data but we have prices, generate mock trends aligned with prices
+  // FAIL-SAFE: If no trend data but we have prices, return points with null/zero attention
   if ((!mainTrends || mainTrends.length === 0) && prices.length > 0) {
+      console.warn(`[RiskEngine] Missing Trends data for keyword: "${config.focusKeyword}". Trends count: ${mainTrends?.length || 0}. Prices count: ${prices.length}`);
       return {
-          points: generateMockData(prices),
-          stats: { mean: 50, max: 100, min: 0 }
+          points: prices.map(p => ({
+              date: p.date,
+              price: p.close,
+              attention: 0,
+              riskState: 'NEUTRAL',
+              percentile: 0,
+              isHookTriggered: false
+          })),
+          stats: { mean: 0, max: 0, min: 0 }
       };
   }
 
@@ -88,50 +63,56 @@ export function analyzeRisk(input: RiskEngineInput): { points: AnalysisPoint[], 
   }
   
   // Calculate Global Stats from Baseline
-  // Note: calculatePercentile will now use this restricted set as the population
-  const allMainValues = baselineValues; // Renaming for compatibility
+  const allMainValues = baselineValues;
   const mean = allMainValues.length > 0 ? allMainValues.reduce((a, b) => a + b, 0) / allMainValues.length : 0;
 
+  console.log(`[RiskEngine] Alining ${prices.length} price points with ${mainTrends.length} trend points for "${config.focusKeyword}"`);
+
   const alignedPoints: AnalysisPoint[] = [];
-  
-  const findTrendValue = (date: string, series: any[], keyword?: string) => {
-    // Check direct match string comparison first for speed (assuming YYYY-MM-DD)
-    const directMatch = series.find(s => s.date.startsWith(date));
-    if (directMatch) {
-        if (keyword && directMatch.values && directMatch.values[keyword] !== undefined) {
-            return directMatch.values[keyword];
+
+  // SORT series by date once to ensure binary/nearest search works if needed
+  const sortedTrends = [...mainTrends].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  const findTrendValue = (priceDate: string, series: TrendDataPoint[], keyword?: string) => {
+    if (!series.length) return 0;
+
+    const target = new Date(priceDate).getTime();
+    
+    // Nearest match (usually the latest point that is <= target)
+    let bestMatch = series[0];
+    let found = false;
+
+    for (let i = series.length - 1; i >= 0; i--) {
+        const trendDate = new Date(series[i].date).getTime();
+        if (trendDate <= target) {
+            bestMatch = series[i];
+            found = true;
+            break;
         }
-        return directMatch.value;
     }
 
-    const target = new Date(date).getTime();
-    let best = series[0];
-    let minDiff = Infinity;
-    
-    for (const p of series) {
-        const pd = new Date(p.date).getTime();
-        const diff = Math.abs(target - pd);
-        if (diff < minDiff) {
-            minDiff = diff;
-            best = p;
-        }
+    if (keyword && bestMatch.values && bestMatch.values[keyword] !== undefined) {
+      return bestMatch.values[keyword];
     }
-    
-    if (keyword && best?.values && best.values[keyword] !== undefined) {
-        return best.values[keyword];
-    }
-    return best?.value || 0;
+    return bestMatch.value || 0;
   };
   
-  // Helper for rolling history
+  // Helper for rolling history (30 days)
   const getRollingHistory = (currentDate: string, series: TrendDataPoint[], days: number = 30) => {
     const target = new Date(currentDate).getTime();
     const start = target - (days * 24 * 60 * 60 * 1000);
     
-    return series.filter(p => {
-        const t = new Date(p.date).getTime();
-        return t >= start && t <= target;
-    }).map(p => p.value);
+    return series
+        .filter(p => {
+            const t = new Date(p.date).getTime();
+            return t >= start && t <= target;
+        })
+        .map(p => {
+            if (config.focusKeyword && p.values && p.values[config.focusKeyword] !== undefined) {
+                return p.values[config.focusKeyword];
+            }
+            return p.value;
+        });
   };
 
   prices.forEach(pricePoint => {

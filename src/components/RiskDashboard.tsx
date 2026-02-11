@@ -37,7 +37,7 @@ const getAssetConfig = (asset: string) => {
       negativeNarrativeHooks: [
         {
           id: "oil_fomo",
-          keywords: ["should I sell oil", "oil price crash", "oil price drop today", "oil investment risk", "panic selling oil"],
+          keywords: ["should I sell oil", "oil price crash", "oil price drop", "oil investment risk", "panic selling oil"],
           thresholds: { rollingWindowDays: 30, minPercentile: 0.9 }
         }
       ]
@@ -55,7 +55,12 @@ export default function RiskDashboard() {
   const [activeTab, setActiveTab] = useState<'MONITOR' | 'CONTEXT'>('MONITOR');
   const [baselineRange, setBaselineRange] = useState<{start: string, end: string} | null>(null);
   const [activeKeyword, setActiveKeyword] = useState<string>("");
-  const [isDataMock, setIsDataMock] = useState(false);
+  const [trendsError, setTrendsError] = useState<string | null>(null);
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   const currentConfig = useMemo(() => getAssetConfig(selectedAsset), [selectedAsset]);
 
@@ -79,7 +84,6 @@ export default function RiskDashboard() {
         if (!res.ok) throw new Error("Failed to fetch prices");
         const json = await res.json();
         setPrices(json.prices || []);
-        if (json.isMock) setIsDataMock(true);
     } catch (err) {
         console.error("[Prices] Fetch error:", err);
     }
@@ -112,9 +116,10 @@ export default function RiskDashboard() {
             ...prev,
             [keyword]: json.rawTrends || []
         }));
-        if (json.isMock) setIsDataMock(true);
+        setTrendsError(null);
     } catch (err) {
         console.error(`[Keyword:${keyword}] Fetch error:`, err);
+        setTrendsError(`Unable to fetch real Google Trends data for "${keyword}". Try a more general keyword or check your network.`);
     } finally {
         setLoading(false);
     }
@@ -125,6 +130,7 @@ export default function RiskDashboard() {
     setKeywordCache({});
     setPrices([]);
     setBaselineRange(null);
+    setTrendsError(null);
     fetchPrices(selectedAsset);
     
     const config = getAssetConfig(selectedAsset);
@@ -155,11 +161,11 @@ export default function RiskDashboard() {
         config: {
             focusKeyword: activeKeyword,
             periodStart: baselineRange?.start || "2020-01-01",
-            periodEnd: baselineRange?.end || new Date().toISOString().split('T')[0],
+            periodEnd: baselineRange?.end || (isMounted ? new Date().toISOString().split('T')[0] : "2024-12-31"),
             hookConfig: currentConfig.negativeNarrativeHooks[0]
         }
     });
-  }, [keywordCache, prices, activeKeyword, baselineRange, currentConfig]);
+  }, [keywordCache, prices, activeKeyword, baselineRange, currentConfig, isMounted]);
 
   const handleRangeSelect = (start: string, end: string) => {
       setBaselineRange({ start, end });
@@ -174,11 +180,6 @@ export default function RiskDashboard() {
               <TrendingUp className="w-6 h-6" />
               RISK<span className="text-gray-100">OS</span>_V1
             </h1>
-            {isDataMock && (
-                <div className="text-[10px] text-orange-500 font-bold flex items-center gap-1 mt-1">
-                    <Info className="w-3 h-3" /> OFFLINE MOCK MODE (API UNAVAILABLE)
-                </div>
-            )}
         </div>
         <div className="flex gap-4">
             <AssetSelector currentAsset={selectedAsset} onAssetChange={setSelectedAsset} />
@@ -210,9 +211,23 @@ export default function RiskDashboard() {
                     <div className="text-blue-500 animate-pulse text-xl font-bold font-mono tracking-widest">INITIALIZING DATA STREAMS...</div>
                 </div>
             )}
+
+            {trendsError && !loading && (
+                <div className="absolute top-4 left-4 right-4 z-40 bg-orange-900/80 border border-orange-500 p-4 rounded-lg flex items-start gap-3 backdrop-blur-md shadow-2xl animate-in fade-in slide-in-from-top-4">
+                    <Info className="w-5 h-5 text-orange-400 shrink-0 mt-0.5" />
+                    <div className="flex-1">
+                        <p className="text-sm font-bold text-orange-100 mb-1">DATA ACQUISITION ERROR</p>
+                        <p className="text-xs text-orange-200/80 leading-relaxed">
+                            {trendsError}
+                        </p>
+                    </div>
+                </div>
+            )}
             
             <div className="flex-1 w-full min-h-[500px] p-4 relative">
-                {activeTab === 'MONITOR' ? (
+                {!isMounted ? (
+                    <div className="flex items-center justify-center h-full text-gray-700">Syncing Neural Link...</div>
+                ) : activeTab === 'MONITOR' ? (
                     data ? (
                         <TrendsChart 
                             // Filter to show only the last 30 days of data in Monitor Mode

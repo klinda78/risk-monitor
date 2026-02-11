@@ -13,22 +13,6 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { asset, keywords, range, hookConfig, fetchAll } = body;
     
-    // Fallback Mock Price Generator
-    const generateMockPrices = (ticker: string, start: Date, end: Date) => {
-        const points = [];
-        let current = new Date(start);
-        let basePrice = ticker.includes('GC') ? 2000 : ticker.includes('CL') ? 70 : 5000;
-        
-        while (current <= end) {
-            points.push({
-                date: current.toISOString().split('T')[0],
-                close: basePrice + Math.sin(points.length / 10) * (basePrice * 0.05)
-            });
-            current.setDate(current.getDate() + 1);
-        }
-        return points;
-    };
-
     const startDate = new Date(range.start);
     const endDate = new Date(range.end);
     
@@ -49,7 +33,6 @@ export async function POST(req: NextRequest) {
 
         let trendsData: any[] = [];
         let financeData: any[] = [];
-        let isMock = false;
         
         try {
             const [tData, fData] = await Promise.all([
@@ -60,22 +43,18 @@ export async function POST(req: NextRequest) {
             ]);
             trendsData = tData;
             financeData = fData;
-        } catch (innerError) {
-            console.error("[API] Real Data Fetch Failed, falling back to mocks...");
-            isMock = true;
-            if (!financeData.length) {
-                try { 
-                    financeData = await fetchFinanceData(ticker, startDate, endDate); 
-                } catch(fErr) { 
-                    financeData = generateMockPrices(ticker, startDate, endDate);
-                }
+            console.log(`[API] SUCCESS: Trends(${trendsData.length}) Prices(${financeData.length})`);
+            if (trendsData.length > 0) {
+                console.log(`[API] Sample Trend: ${JSON.stringify(trendsData[0])}`);
             }
+        } catch (innerError) {
+            console.error("[API] Real Data Fetch Failed:", innerError);
+            throw innerError; // Don't fall back to mocks
         }
 
         return NextResponse.json({
             rawTrends: trendsData, 
-            prices: financeData,
-            isMock
+            prices: financeData
         });
     }
 
